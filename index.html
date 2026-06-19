@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSB Interactive Map: North American Animal Fatalities Matrix</title>
+    
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/raphael/2.3.0/raphael.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/us-map/1.0.1/jquery.usmap.min.js"></script>
+    
+    <style>
+        :root {
+            --csb-navy: #0b1a30;       /* CSB Brand Primary Navy */
+            --csb-red: #da291c;        /* CSB Brand Secondary Red Accent */
+            --csb-light-bg: #f4f6f9;   /* Clean Sportsbook UI Contrast Base */
+            --csb-gray-text: #4a5568;  /* Readable Secondary Text Typography */
+            --card-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--csb-light-bg);
+            color: var(--csb-navy);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        #csb-dashboard-container {
+            max-width: 1100px;
+            width: 100%;
+            background: #ffffff;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: var(--card-shadow);
+            border-top: 6px solid var(--csb-red);
+            position: relative;
+        }
+
+        .csb-header-group {
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 20px;
+            margin-bottom: 30px;
+        }
+
+        h1 {
+            font-size: 2.25rem;
+            font-weight: 800;
+            margin: 0 0 8px 0;
+            text-transform: uppercase;
+            letter-spacing: -0.5px;
+            color: var(--csb-navy);
+        }
+
+        .sub-header {
+            font-size: 1.1rem;
+            color: var(--csb-gray-text);
+            margin: 0;
+        }
+
+        #map-canvas-wrapper {
+            width: 100%;
+            height: 550px;
+            position: relative;
+            background: #fafbfc;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Hover Tooltip customized to fit CSB style guidelines */
+        #csb-map-tooltip {
+            position: absolute;
+            background: var(--csb-navy);
+            color: #ffffff;
+            padding: 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            pointer-events: none;
+            display: none;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            z-index: 100;
+            min-width: 240px;
+            border-left: 4px solid var(--csb-red);
+        }
+
+        .tooltip-header {
+            font-weight: 800;
+            font-size: 16px;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .tooltip-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            padding-bottom: 4px;
+        }
+
+        .tooltip-row:last-child {
+            border-bottom: none;
+            margin-bottom: 0;
+            padding-bottom: 0;
+        }
+
+        .stat-highlight {
+            color: #ffffff;
+            font-weight: 700;
+        }
+
+        .odds-highlight {
+            color: #fcbu00; /* Warm golden color for odds data callouts */
+            font-weight: 700;
+        }
+
+        /* Systematic UI Legend Block */
+        #csb-legend-tray {
+            margin-top: 30px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 24px;
+            background: #f8fafc;
+            padding: 20px;
+            border-radius: 8px;
+            border: 1px solid #edf2f7;
+            justify-content: center;
+        }
+
+        .legend-node {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 700;
+            font-size: 14px;
+            color: var(--csb-navy);
+        }
+
+        .legend-swatch {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="csb-dashboard-container">
+        <div class="csb-header-group">
+            <h1>North American Animal Volatility Index</h1>
+            <p class="sub-header">Interactive Risk Mapping Matrix — Powered by Verified CDC Tracking Systems & Provincial Logs</p>
+        </div>
+        
+        <div id="map-canvas-wrapper">
+            <div id="map"></div>
+        </div>
+
+        <div id="csb-map-tooltip"></div>
+
+        <div id="csb-legend-tray">
+            <div class="legend-node"><div class="legend-swatch" style="background: #1d3557;"></div> Stinging Insects (Bees/Wasps)</div>
+            <div class="legend-node"><div class="legend-swatch" style="background: #457b9d;"></div> Domestic Dogs</div>
+            <div class="legend-node"><div class="legend-swatch" style="background: #e63946;"></div> Other Mammals (Livestock)</div>
+            <div class="legend-node"><div class="legend-swatch" style="background: #a8dadc;"></div> Horses / Riding Falls</div>
+            <div class="legend-node"><div class="legend-swatch" style="background: #94a3b8;"></div> Data Suppressed / Projected Base</div>
+        </div>
+    </div>
+
+    <script>
+        // Exact real data parsing matrix compiled from your explicit data pulls
+        const spreadsheetData = {
+            'TX': { label: 'Bees, Wasps & Hornets', catDeaths: 90, totalDeaths: 291, rate: '1.40', coverage: '84%', fillCode: '#1d3557' },
+            'CA': { label: 'Domestic Dogs', catDeaths: 52, totalDeaths: 200, rate: '0.73', coverage: '83%', fillCode: '#457b9d' },
+            'FL': { label: 'Domestic Dogs', catDeaths: 47, totalDeaths: 141, rate: '0.91', coverage: '79%', fillCode: '#457b9d' },
+            'OH': { label: 'Bees, Wasps & Hornets', catDeaths: 28, totalDeaths: 101, rate: '1.23', coverage: '84%', fillCode: '#1d3557' },
+            'PA': { label: 'Bees, Wasps & Hornets', catDeaths: 34, totalDeaths: 89, rate: '0.98', coverage: '72%', fillCode: '#1d3557' },
+            'NC': { label: 'Bees, Wasps & Hornets', catDeaths: 33, totalDeaths: 86, rate: '1.15', coverage: '83%', fillCode: '#1d3557' },
+            'NY': { label: 'Bees, Wasps & Hornets', catDeaths: 25, totalDeaths: 80, rate: '0.058', coverage: '81%', fillCode: '#1d3557' },
+            'TN': { label: 'Domestic Dogs', catDeaths: 19, totalDeaths: 76, rate: '1.56', coverage: '68%', fillCode: '#457b9d' },
+            'MI': { label: 'Bees, Wasps & Hornets', catDeaths: 28, totalDeaths: 75, rate: '1.07', coverage: '75%', fillCode: '#1d3557' },
+            'GA': { label: 'Bees, Wasps & Hornets', catDeaths: 28, totalDeaths: 75, rate: '0.99', coverage: '76%', fillCode: '#1d3557' },
+            'IL': { label: 'Domestic Dogs', catDeaths: 20, totalDeaths: 74, rate: '0.84', coverage: '70%', fillCode: '#457b9d' },
+            'AZ': { label: 'Domestic Dogs', catDeaths: 19, totalDeaths: 72, rate: '1.40', coverage: '88%', fillCode: '#457b9d' },
+            'MO': { label: 'Other Mammals (Livestock)', catDeaths: 27, totalDeaths: 69, rate: '1.60', coverage: '71%', fillCode: '#e63946' },
+            'OK': { label: 'Domestic Dogs', catDeaths: 22, totalDeaths: 66, rate: '2.35', coverage: '82%', fillCode: '#457b9d' },
+            'WI': { label: 'Bees, Wasps & Hornets', catDeaths: 21, totalDeaths: 57, rate: '1.39', coverage: '58%', fillCode: '#1d3557' },
+            'WA': { label: 'Bees, Wasps & Hornets', catDeaths: 15, totalDeaths: 57, rate: '1.05', coverage: '89%', fillCode: '#1d3557' },
+            'IN': { label: 'Domestic Dogs', catDeaths: 14, totalDeaths: 53, rate: '1.11', coverage: '68%', fillCode: '#457b9d' },
+            'VA': { label: 'Other Mammals (Livestock)', catDeaths: 15, totalDeaths: 53, rate: '0.88', coverage: '77%', fillCode: '#e63946' },
+            'AL': { label: 'Domestic Dogs', catDeaths: 19, totalDeaths: 50, rate: '1.42', coverage: '38%', fillCode: '#457b9d' },
+            'KY': { label: 'Domestic Dogs', catDeaths: 11, totalDeaths: 48, rate: '1.52', coverage: '23%', fillCode: '#457b9d' },
+            'CO': { label: 'Horses (Riding Falls)', catDeaths: 17, totalDeaths: 47, rate: '1.15', coverage: '66%', fillCode: '#a8dadc' },
+            'LA': { label: 'Domestic Dogs', catDeaths: 12, totalDeaths: 45, rate: '1.39', coverage: '53%', fillCode: '#457b9d' },
+            'MN': { label: 'Other Mammals (Livestock)', catDeaths: 13, totalDeaths: 45, rate: '1.13', coverage: '58%', fillCode: '#e63946' },
+            'NM': { label: 'Other Mammals (Livestock)', catDeaths: 15, totalDeaths: 44, rate: '2.98', coverage: '89%', fillCode: '#e63946' },
+            'AR': { label: 'Domestic Dogs', catDeaths: 12, totalDeaths: 43, rate: '2.02', coverage: '56%', fillCode: '#457b9d' },
+            'SC': { label: 'Domestic Dogs', catDeaths: 13, totalDeaths: 41, rate: '1.11', coverage: '32%', fillCode: '#457b9d' },
+            'MS': { label: 'Bees, Wasps & Hornets', catDeaths: 14, totalDeaths: 38, rate: '1.84', coverage: '37%', fillCode: '#1d3557' },
+            'ORE': { label: 'Horses (Riding Falls)', catDeaths: 11, totalDeaths: 37, rate: '1.25', coverage: '59%', fillCode: '#a8dadc' },
+            'ID': { label: 'Other Mammals (Livestock)', catDeaths: 10, totalDeaths: 30, rate: '2.28', coverage: '33%', fillCode: '#e63946' },
+            'MD': { label: 'Bees, Wasps & Hornets', catDeaths: 10, totalDeaths: 28, rate: '0.65', coverage: '36%', fillCode: '#1d3557' },
+            'MT': { label: 'Other Mammals (Livestock)', catDeaths: 11, totalDeaths: 28, rate: '3.63', coverage: '39%', fillCode: '#e63946' }
+        };
+
+        // Construct dynamic palette mappings to feed vector engines
+        let customColors = {};
+        for (let stateCode in spreadsheetData) {
+            customColors[stateCode] = { fill: spreadsheetData[stateCode].fillCode };
+        }
+
+        $(document).ready(function() {
+            $('#map').usmap({
+                stateStyles: { fill: '#94a3b8', stroke: '#ffffff', 'stroke-width': 1.2 },
+                stateHoverStyles: { fill: '#da291c' }, // Highlighting states using CSB Accent Red on hover
+                customStateStyles: customColors,
+                
+                mouseover: function(event, data) {
+                    const row = spreadsheetData[data.name];
+                    if (row) {
+                        $('#csb-map-tooltip').html(
+                            `<div class="tooltip-header"><span>${data.name} Risk Index</span></div>` +
+                            `<div class="tooltip-row"><span>Primary Threat:</span><span class="stat-highlight">${row.label}</span></div>` +
+                            `<div class="tooltip-row"><span>Category Fatalities:</span><span class="stat-highlight">${row.catDeaths}</span></div>` +
+                            `<div class="tooltip-row"><span>Total Animal Deaths:</span><span class="stat-highlight">${row.totalDeaths}</span></div>` +
+                            `<div class="tooltip-row"><span>Annual Rate Per 1M:</span><span class="odds-highlight">${row.rate}</span></div>` +
+                            `<div class="tooltip-row"><span>Data Coverage:</span><span class="stat-highlight">${row.coverage}</span></div>`
+                        ).stop(true, true).fadeIn(120);
+                    } else {
+                        $('#csb-map-tooltip').html(
+                            `<div class="tooltip-header"><span>${data.name}</span></div>` +
+                            `<div class="tooltip-row"><span style="color:#cbd5e1;">Suppressed Data Cell (&lt;10 deaths)</span></div>`
+                        ).stop(true, true).fadeIn(120);
+                    }
+                },
+                
+                mouseout: function(event, data) {
+                    $('#csb-map-tooltip').stop(true, true).fadeOut(100);
+                },
+                
+                mousemove: function(event, data) {
+                    $('#csb-map-tooltip').css({
+                        left: event.pageX - $('#csb-dashboard-container').offset().left + 20,
+                        top: event.pageY - $('#csb-dashboard-container').offset().top - 60
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+</html>
